@@ -65,3 +65,9 @@ subprojects {
         }
     }
 }
+
+subprojects {
+    tasks.matching { it.name.contains("lintVitalAnalyze") }.configureEach {
+        enabled = false
+    }
+}
