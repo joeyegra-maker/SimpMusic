@@ -1,5 +1,32 @@
+/*
+ * SimpMusic - https://github.com/maxrave-dev/SimpMusic
+ * Copyright (C) 2023-present maxrave-dev and contributors
+ *
+ * Licensed under the GNU General Public License v3.0 with additional terms
+ * under section 7 (see the LICENSE file). In short:
+ * - Do not use this code in closed-source or non-GPL software. Any software
+ *   that includes it and is distributed must be released, with its full
+ *   source code, under the GPL v3.
+ * - Keep this notice intact and show "Based on SimpMusic by maxrave-dev"
+ *   in the app's About or Credits screen.
+ * - Give modified versions a different name, application ID and icon, and do
+ *   not use the SimpMusic name or logo.
+ * - Do not use this code to train, fine-tune or evaluate AI models.
+ *
+ * Violations will be reported, including DMCA takedown notices to the
+ * hosting service or app store.
+ */
+
 package com.maxrave.simpmusic.viewModel
 
+import com.maxrave.domain.mediaservice.player.CastFailure
+import com.maxrave.domain.data.player.AppOnScreen
+import com.maxrave.domain.mediaservice.player.RemoteOutputs
+import simpmusic.composeapp.generated.resources.cast_ended_in_background
+import simpmusic.composeapp.generated.resources.cast_incompatible
+import simpmusic.composeapp.generated.resources.cast_no_compatible_stream
+import simpmusic.composeapp.generated.resources.cast_unreachable
+import com.maxrave.simpmusic.ui.tips.FeatureTipKeys
 import com.maxrave.domain.data.model.genre.SongGenre
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.viewModelScope
@@ -56,6 +83,7 @@ import com.maxrave.domain.mediaservice.handler.RepeatState
 import com.maxrave.domain.mediaservice.handler.SimpleMediaState
 import com.maxrave.domain.mediaservice.handler.SleepTimerState
 import com.maxrave.domain.mediaservice.handler.addToQueueBlock
+import com.maxrave.domain.repository.AccountRepository
 import com.maxrave.domain.repository.AlbumRepository
 import com.maxrave.domain.repository.CacheRepository
 import com.maxrave.domain.repository.DiscordRepository
@@ -134,6 +162,7 @@ import simpmusic.composeapp.generated.resources.disliked
 import simpmusic.composeapp.generated.resources.error
 import simpmusic.composeapp.generated.resources.discord_login_failed
 import simpmusic.composeapp.generated.resources.lastfm_login_failed
+import simpmusic.composeapp.generated.resources.librefm_login_failed
 import simpmusic.composeapp.generated.resources.login_success
 import simpmusic.composeapp.generated.resources.play_next
 import simpmusic.composeapp.generated.resources.removed_from_youtube_liked
@@ -177,6 +206,7 @@ class SharedViewModel(
     private val discordRepository: DiscordRepository,
     private val librarySyncRepository: LibrarySyncRepository,
     private val usageStatisticsRepository: UsageStatisticsRepository,
+    private val accountRepository: AccountRepository,
 ) : BaseViewModel() {
     var isFirstLiked: Boolean = false
     var isFirstMiniplayer: Boolean = false
@@ -187,6 +217,53 @@ class SharedViewModel(
 
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate
+
+    private val _youTubeSessionExpired = MutableStateFlow(false)
+    val youTubeSessionExpired: StateFlow<Boolean> = _youTubeSessionExpired.asStateFlow()
+
+    fun dismissYouTubeSessionExpired() {
+        _youTubeSessionExpired.value = false
+    }
+
+    private var youTubeSessionChecked = false
+
+    /**
+     * Asks YouTube whether the saved sign-in still works, until it has answered once in this process. Called as the
+     * app comes on screen, not from init: a widget can create this ViewModel long before that, maybe offline.
+     */
+    fun checkYouTubeSession() {
+        if (youTubeSessionChecked) return
+        youTubeSessionChecked = true
+        viewModelScope.launch {
+            // Straight from DataStore: the YouTube client gets the same values later, from its own startup collectors.
+            val signIn =
+                combine(
+                    dataStoreManager.loggedIn,
+                    dataStoreManager.cookie,
+                    dataStoreManager.authUser,
+                    dataStoreManager.pageId,
+                ) { loggedIn, cookie, authUser, pageId ->
+                    Triple(cookie, authUser, pageId).takeIf { loggedIn == TRUE && cookie.isNotBlank() }
+                }
+            val checked = signIn.first()
+            val response =
+                checked?.let { (cookie, authUser, pageId) ->
+                    accountRepository.isYouTubeSessionValid(cookie, authUser, pageId.ifEmpty { null }).first()
+                }
+            // Signed out, no answer, or one about an account no longer in use: ask again the next time on screen.
+            if (response !is Resource.Success || signIn.first() != checked) {
+                youTubeSessionChecked = false
+                return@launch
+            }
+            if (response.data == false) {
+                _youTubeSessionExpired.value = true
+                // The notice is about this sign-in only: gone once the user has signed in again or switched account.
+                // OrNull: an iOS restore closes DataStore, which ends this flow without a change.
+                signIn.firstOrNull { it != checked }
+                _youTubeSessionExpired.value = false
+            }
+        }
+    }
 
     private var _liked: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val liked: SharedFlow<Boolean> = _liked.asSharedFlow()
@@ -537,6 +614,23 @@ class SharedViewModel(
 
     init {
         startUsageStatistics()
+        // Why a cast to a TV or speaker on the network ended on its own.
+        viewModelScope.launch {
+            RemoteOutputs.failures.collect { failure ->
+                // A cast that ended while the app was in the background is told once the user is back.
+                AppOnScreen.onScreen.first { it }
+                makeToast(
+                    getString(
+                        when (failure) {
+                            CastFailure.NO_COMPATIBLE_STREAM -> Res.string.cast_no_compatible_stream
+                            CastFailure.UNREACHABLE -> Res.string.cast_unreachable
+                            CastFailure.INCOMPATIBLE -> Res.string.cast_incompatible
+                            CastFailure.ENDED_IN_BACKGROUND -> Res.string.cast_ended_in_background
+                        },
+                    ),
+                )
+            }
+        }
         if (getPlatform() == Platform.Desktop) {
             viewModelScope.launch {
                 while (true) {
@@ -550,6 +644,12 @@ class SharedViewModel(
         }
         viewModelScope.launch {
             log("SharedViewModel init")
+            // Before the stored version is overwritten below: which version this install came from
+            // decides which tooltips it is shown ("0" = a fresh install, every tip).
+            if (dataStoreManager.getString(FeatureTipKeys.BASELINE).first() == null) {
+                val previous = dataStoreManager.appVersion.first()
+                dataStoreManager.putString(FeatureTipKeys.BASELINE, previous.ifEmpty { "0" })
+            }
             if (dataStoreManager.appVersion.first() != VersionManager.getVersionName()) {
                 dataStoreManager.resetOpenAppTime()
                 dataStoreManager.putString(FOOTGUNS_STAR_KEY, "false")
@@ -908,6 +1008,25 @@ class SharedViewModel(
                 makeToast(getString(Res.string.login_success))
             } else {
                 makeToast(getString(Res.string.lastfm_login_failed))
+            }
+        }
+    }
+
+    /** Finishes a Libre.fm login from the `simpmusic://librefm-auth` callback, as [completeLastfmLogin] does for Last.fm. */
+    fun completeLibrefmLogin(token: String) {
+        if (token.isEmpty()) return
+        if (!org.simpmusic.librefm.consumePendingLibrefmLogin()) {
+            Logger.w("Auth", "Libre.fm: callback with no login waiting, ignored")
+            return
+        }
+        viewModelScope.launch {
+            val session = org.simpmusic.librefm.completeLibrefmLogin(token)
+            if (session != null) {
+                dataStoreManager.setLibrefmSession(sessionKey = session.sessionKey, username = session.username)
+                dataStoreManager.setLibrefmScrobbleEnabled(true)
+                makeToast(getString(Res.string.login_success))
+            } else {
+                makeToast(getString(Res.string.librefm_login_failed))
             }
         }
     }

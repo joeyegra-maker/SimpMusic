@@ -1,5 +1,25 @@
+/*
+ * SimpMusic - https://github.com/maxrave-dev/SimpMusic
+ * Copyright (C) 2023-present maxrave-dev and contributors
+ *
+ * Licensed under the GNU General Public License v3.0 with additional terms
+ * under section 7 (see the LICENSE file). In short:
+ * - Do not use this code in closed-source or non-GPL software. Any software
+ *   that includes it and is distributed must be released, with its full
+ *   source code, under the GPL v3.
+ * - Keep this notice intact and show "Based on SimpMusic by maxrave-dev"
+ *   in the app's About or Credits screen.
+ * - Give modified versions a different name, application ID and icon, and do
+ *   not use the SimpMusic name or logo.
+ * - Do not use this code to train, fine-tune or evaluate AI models.
+ *
+ * Violations will be reported, including DMCA takedown notices to the
+ * hosting service or app store.
+ */
+
 package com.maxrave.simpmusic.ui.screen.home.analytics
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
 import kotlinx.datetime.plus
 import kotlinx.datetime.DatePeriod
 import com.maxrave.simpmusic.viewModel.inclusiveDays
@@ -537,21 +557,25 @@ fun AnalyticsScreen(
         ) {
             if (receiptReady) {
                 val receiptLabel = stringResource(Res.string.receipt_open)
-                LiquidGlassIconButton(
-                    backdrop = headerBackdrop,
-                    imageVector = SimpIcons.ReceiptLong,
-                    highlight = Highlight(width = 1.dp),
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = receiptLabel },
-                ) {
-                    showReceipt = true
+                FeatureTip("analytics_receipt") {
+                    LiquidGlassIconButton(
+                        backdrop = headerBackdrop,
+                        imageVector = SimpIcons.ReceiptLong,
+                        highlight = Highlight(width = 1.dp),
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = receiptLabel },
+                    ) {
+                        showReceipt = true
+                    }
                 }
             }
-            DayRangePill(
-                uiState = uiState,
-                backdrop = headerBackdrop,
-                onPick = { analyticsViewModel.setDayRange(it) },
-                onPickCustom = { start, end -> analyticsViewModel.setCustomRange(start, end) },
-            )
+            FeatureTip("analytics_range") {
+                DayRangePill(
+                    uiState = uiState,
+                    backdrop = headerBackdrop,
+                    onPick = { analyticsViewModel.setDayRange(it) },
+                    onPickCustom = { start, end -> analyticsViewModel.setCustomRange(start, end) },
+                )
+            }
         }
 
         if (showReceipt) {
@@ -1242,13 +1266,15 @@ private fun ListeningCalendarSection(
             trailing = stringResource(Res.string.analytics_calendar_summary, "${year.plays}", "${year.activeDays}"),
         )
         Spacer(Modifier.height(12.dp))
-        ListeningCalendarGrid(
-            year = year,
-            today = today,
-            selected = selected,
-            onSelect = { selected = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = gutter),
-        )
+        FeatureTip("analytics_calendar") {
+            ListeningCalendarGrid(
+                year = year,
+                today = today,
+                selected = selected,
+                onSelect = { selected = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = gutter),
+            )
+        }
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = gutter),

@@ -1,5 +1,25 @@
+/*
+ * SimpMusic - https://github.com/maxrave-dev/SimpMusic
+ * Copyright (C) 2023-present maxrave-dev and contributors
+ *
+ * Licensed under the GNU General Public License v3.0 with additional terms
+ * under section 7 (see the LICENSE file). In short:
+ * - Do not use this code in closed-source or non-GPL software. Any software
+ *   that includes it and is distributed must be released, with its full
+ *   source code, under the GPL v3.
+ * - Keep this notice intact and show "Based on SimpMusic by maxrave-dev"
+ *   in the app's About or Credits screen.
+ * - Give modified versions a different name, application ID and icon, and do
+ *   not use the SimpMusic name or logo.
+ * - Do not use this code to train, fine-tune or evaluate AI models.
+ *
+ * Violations will be reported, including DMCA takedown notices to the
+ * hosting service or app store.
+ */
+
 package com.maxrave.simpmusic.ui.screen.other
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
 import simpmusic.composeapp.generated.resources.artist
 import simpmusic.composeapp.generated.resources.share_as_image
 import simpmusic.composeapp.generated.resources.share_link
@@ -921,18 +941,20 @@ private fun ArtistSections(
         // the artist's picture wearing the liked heart beside the count. Shown only once at least
         // one song is liked; opens the full list with the route's channelId, the id it was counted by.
         androidx.compose.animation.AnimatedVisibility(likedSongCount > 0) {
-            LikedSongsSection(
-                imageUrl = state.data.imageUrl?.toSquareThumbnailUrl(),
-                count = likedSongCount,
-                artistName = state.data.title.orEmpty(),
-                onClick = {
-                    navController.navigate(
-                        LibraryDynamicPlaylistDestination(
-                            type = LibraryDynamicPlaylistType.ArtistLiked(channelId).toStringParams(),
-                        ),
-                    )
-                },
-            )
+            FeatureTip("artist_liked") {
+                LikedSongsSection(
+                    imageUrl = state.data.imageUrl?.toSquareThumbnailUrl(),
+                    count = likedSongCount,
+                    artistName = state.data.title.orEmpty(),
+                    onClick = {
+                        navController.navigate(
+                            LibraryDynamicPlaylistDestination(
+                                type = LibraryDynamicPlaylistType.ArtistLiked(channelId).toStringParams(),
+                            ),
+                        )
+                    },
+                )
+            }
         }
 
         // "You and <artist>": this listener's own plays of the artist, on every device. Shown only
@@ -940,11 +962,13 @@ private fun ArtistSections(
         val artistYou by viewModel.artistListening.collectAsStateWithLifecycle()
         androidx.compose.animation.AnimatedVisibility(artistYou != null) {
             artistYou?.let { you ->
-                YouAndArtistSection(
-                    artistName = state.data.title.orEmpty(),
-                    you = you,
-                    onPlayTopSong = { song -> viewModel.playTopSong(song, song.title) },
-                )
+                FeatureTip("artist_you_and") {
+                    YouAndArtistSection(
+                        artistName = state.data.title.orEmpty(),
+                        you = you,
+                        onPlayTopSong = { song -> viewModel.playTopSong(song, song.title) },
+                    )
+                }
             }
         }
 

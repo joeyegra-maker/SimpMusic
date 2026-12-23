@@ -1,5 +1,26 @@
+/*
+ * SimpMusic - https://github.com/maxrave-dev/SimpMusic
+ * Copyright (C) 2023-present maxrave-dev and contributors
+ *
+ * Licensed under the GNU General Public License v3.0 with additional terms
+ * under section 7 (see the LICENSE file). In short:
+ * - Do not use this code in closed-source or non-GPL software. Any software
+ *   that includes it and is distributed must be released, with its full
+ *   source code, under the GPL v3.
+ * - Keep this notice intact and show "Based on SimpMusic by maxrave-dev"
+ *   in the app's About or Credits screen.
+ * - Give modified versions a different name, application ID and icon, and do
+ *   not use the SimpMusic name or logo.
+ * - Do not use this code to train, fine-tune or evaluate AI models.
+ *
+ * Violations will be reported, including DMCA takedown notices to the
+ * hosting service or app store.
+ */
+
 package com.maxrave.simpmusic.ui.screen.home
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
+import com.maxrave.simpmusic.ui.tips.FeatureTipCoordinator
 import com.maxrave.ktorext.getEngine
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -584,44 +605,51 @@ fun HomeScreen(
     // open count and the lyrics-sharing flag load just after the first frame) and for the update check
     // started at launch, however long that takes, so an update dialog comes first. Then it takes the
     // first banner this version has not shown yet.
+    var promoDecisionDone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (promoLaunchDecided) return@LaunchedEffect
-        // Marked at the start, not the end: leaving Home cancels this for good (by then the user is
-        // busy elsewhere), and a value written while Home is being left would not be saved.
-        promoLaunchDecided = true
-        snapshotFlow { openAppTime }.first { it > 0 }
-        delay(PROMO_SETTLE_MS)
-        sharedViewModel.isCheckingUpdate.first { !it }
-        if (userStarted) {
-            Logger.i("Promo", "Skipped: the user started before the banner's turn")
-            return@LaunchedEffect
-        }
-        val localTracking = sharedViewModel.getLocalTrackingEnabled().first() == TRUE
-        val youTubeLoggedIn = sharedViewModel.getYouTubeLoggedIn().first() == TRUE
-        val shown = sharedViewModel.shownPromos()
-        val promos = sharedViewModel.cachedPromos().first()
-        val os = osRequirementOf(getPlatform().osName())
-        val eligible = eligiblePromos(promos, VersionManager.getVersionName(), language, localTracking, youTubeLoggedIn, os)
-        val banner =
-            eligible
-                .firstOrNull { (promo, _) -> promo.id.orEmpty() !in shown }
-                ?.let { (promo, url) -> PromoBannerData(id = promo.id.orEmpty(), imageUrl = url, link = promo.link.orEmpty()) }
-        when {
-            banner == null ->
-                Logger.i(
-                    "Promo",
-                    "Nothing to show: ${eligible.size} of ${promos.size} banners usable here " +
-                        "(local tracking ${if (localTracking) "on" else "off"}, " +
-                        "YouTube ${if (youTubeLoggedIn) "signed in" else "signed out"}), " +
-                        "already shown in ${VersionManager.getVersionName()}: $shown",
-                )
-
-            userStarted -> Logger.i("Promo", "Skipped ${banner.id}: the user started before its turn")
-
-            else -> {
-                Logger.i("Promo", "Picked ${banner.id}, waiting for its turn")
-                promoBanner = banner
+        // Home's tooltips wait until this decision is over, and for the banner it picks.
+        try {
+            if (promoLaunchDecided) return@LaunchedEffect
+            // Marked at the start, not the end: leaving Home cancels this for good (by then the user is
+            // busy elsewhere), and a value written while Home is being left would not be saved.
+            promoLaunchDecided = true
+            snapshotFlow { openAppTime }.first { it > 0 }
+            delay(PROMO_SETTLE_MS)
+            sharedViewModel.isCheckingUpdate.first { !it }
+            if (userStarted) {
+                Logger.i("Promo", "Skipped: the user started before the banner's turn")
+                return@LaunchedEffect
             }
+            val localTracking = sharedViewModel.getLocalTrackingEnabled().first() == TRUE
+            val youTubeLoggedIn = sharedViewModel.getYouTubeLoggedIn().first() == TRUE
+            val shown = sharedViewModel.shownPromos()
+            val promos = sharedViewModel.cachedPromos().first()
+            val os = osRequirementOf(getPlatform().osName())
+            val eligible = eligiblePromos(promos, VersionManager.getVersionName(), language, localTracking, youTubeLoggedIn, os)
+            val banner =
+                eligible
+                    .firstOrNull { (promo, _) -> promo.id.orEmpty() !in shown }
+                    ?.let { (promo, url) -> PromoBannerData(id = promo.id.orEmpty(), imageUrl = url, link = promo.link.orEmpty()) }
+            when {
+                banner == null ->
+                    Logger.i(
+                        "Promo",
+                        "Nothing to show: ${eligible.size} of ${promos.size} banners usable here " +
+                            "(local tracking ${if (localTracking) "on" else "off"}, " +
+                            "YouTube ${if (youTubeLoggedIn) "signed in" else "signed out"}), " +
+                            "already shown in ${VersionManager.getVersionName()}: $shown",
+                    )
+
+                userStarted -> Logger.i("Promo", "Skipped ${banner.id}: the user started before its turn")
+
+                else -> {
+                    Logger.i("Promo", "Picked ${banner.id}, waiting for its turn")
+                    promoBanner = banner
+                }
+            }
+    
+        } finally {
+            promoDecisionDone = true
         }
     }
     // Everything that keeps the banner off screen: any other dialog (it waits its turn behind them),
@@ -633,6 +661,9 @@ fun HomeScreen(
             if (getPlatform() == Platform.Desktop) Lifecycle.State.STARTED else Lifecycle.State.RESUMED,
         )
     val promoBlocked = otherDialogOpen || nowPlayingOpen || !homeInFront
+    val tipCoordinator = koinInject<FeatureTipCoordinator>()
+    val homeTipHold = !promoDecisionDone || promoBanner != null || otherDialogOpen
+    LaunchedEffect(homeTipHold) { tipCoordinator.setHold("home_promo", homeTipHold) }
     // It draws only once the banner has gone a moment unblocked since it was decided. The wait belongs
     // to that banner, so nothing left over from before it arrived can let it through early: it never
     // flashes in the gap between two dialogs, and the update dialog, raised a frame after its check
@@ -1117,11 +1148,13 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.padding(start = 16.dp, end = 8.dp)) {
-                        HomeAccountButton(
-                            accountName = accountInfo?.first,
-                            thumbnailUrl = accountInfo?.second,
-                            navController = navController,
-                        )
+                        FeatureTip("home_avatar") {
+                            HomeAccountButton(
+                                accountName = accountInfo?.first,
+                                thumbnailUrl = accountInfo?.second,
+                                navController = navController,
+                            )
+                        }
                     }
                     BoxWithConstraints(
                         Modifier
@@ -1153,19 +1186,21 @@ fun HomeScreen(
                                     moodExpanded = false
                                     viewModel.setParams(null)
                                 }
-                                ExpandableChip(
-                                    text = stringResource(Res.string.mood),
-                                    options = homeMoods.map { stringResource(it.first) },
-                                    selectedIndex = homeMoods.indexOfFirst { it.second == params }.takeIf { it >= 0 },
-                                    expanded = moodExpanded,
-                                    onExpandedChange = { moodExpanded = it },
-                                    onSelect = { index ->
-                                        moodExpanded = false
-                                        viewModel.setParams(homeMoods[index].second)
-                                    },
-                                    isAnimated = loading,
-                                    backdrop = chipBackdrop,
-                                )
+                                FeatureTip("home_moods") {
+                                    ExpandableChip(
+                                        text = stringResource(Res.string.mood),
+                                        options = homeMoods.map { stringResource(it.first) },
+                                        selectedIndex = homeMoods.indexOfFirst { it.second == params }.takeIf { it >= 0 },
+                                        expanded = moodExpanded,
+                                        onExpandedChange = { moodExpanded = it },
+                                        onSelect = { index ->
+                                            moodExpanded = false
+                                            viewModel.setParams(homeMoods[index].second)
+                                        },
+                                        isAnimated = loading,
+                                        backdrop = chipBackdrop,
+                                    )
+                                }
                             }
                             if (!createPinned) {
                                 Box(Modifier.padding(start = 8.dp)) { createActions() }

@@ -1,5 +1,25 @@
+/*
+ * SimpMusic - https://github.com/maxrave-dev/SimpMusic
+ * Copyright (C) 2023-present maxrave-dev and contributors
+ *
+ * Licensed under the GNU General Public License v3.0 with additional terms
+ * under section 7 (see the LICENSE file). In short:
+ * - Do not use this code in closed-source or non-GPL software. Any software
+ *   that includes it and is distributed must be released, with its full
+ *   source code, under the GPL v3.
+ * - Keep this notice intact and show "Based on SimpMusic by maxrave-dev"
+ *   in the app's About or Credits screen.
+ * - Give modified versions a different name, application ID and icon, and do
+ *   not use the SimpMusic name or logo.
+ * - Do not use this code to train, fine-tune or evaluate AI models.
+ *
+ * Violations will be reported, including DMCA takedown notices to the
+ * hosting service or app store.
+ */
+
 package com.maxrave.simpmusic.ui.screen.player.content.applemusic
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -827,16 +847,18 @@ internal fun AppleMusicActionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Re-tapping the active tab returns to MAIN — the dock is a toggle, not one-way nav.
-            AppleMusicDockButton(
-                icon = SimpIcons.Lyrics,
-                active = viewState == AppleMusicView.LYRICS,
-                activeColor = activeColor,
-                activeContentColor = activeContentColor,
-                enabled = lyricsAvailable,
-                onClick = {
-                    onSelectView(if (viewState == AppleMusicView.LYRICS) AppleMusicView.MAIN else AppleMusicView.LYRICS)
-                },
-            )
+            FeatureTip("player_lyrics", enabled = lyricsAvailable) {
+                AppleMusicDockButton(
+                    icon = SimpIcons.Lyrics,
+                    active = viewState == AppleMusicView.LYRICS,
+                    activeColor = activeColor,
+                    activeContentColor = activeContentColor,
+                    enabled = lyricsAvailable,
+                    onClick = {
+                        onSelectView(if (viewState == AppleMusicView.LYRICS) AppleMusicView.MAIN else AppleMusicView.LYRICS)
+                    },
+                )
+            }
             Row(
                 modifier =
                     Modifier
@@ -845,12 +867,14 @@ internal fun AppleMusicActionRow(
                         .background(Color.White.copy(alpha = 0.12f)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppleMusicCapsuleSegment(
-                    icon = SimpIcons.Headphones,
-                    width = segmentWidth,
-                    highlighted = false,
-                    onClick = onOpenOutput,
-                )
+                FeatureTip("player_output") {
+                    AppleMusicCapsuleSegment(
+                        icon = SimpIcons.Headphones,
+                        width = segmentWidth,
+                        highlighted = false,
+                        onClick = onOpenOutput,
+                    )
+                }
                 Box(
                     modifier =
                         Modifier
@@ -871,22 +895,26 @@ internal fun AppleMusicActionRow(
                             .fillMaxHeight()
                             .background(Color.White.copy(alpha = 0.20f)),
                 )
-                AppleMusicCapsuleSegment(
-                    icon = SimpIcons.CommentOutline,
-                    width = segmentWidth,
-                    highlighted = false,
-                    onClick = onOpenComments,
+                FeatureTip("player_comments") {
+                    AppleMusicCapsuleSegment(
+                        icon = SimpIcons.CommentOutline,
+                        width = segmentWidth,
+                        highlighted = false,
+                        onClick = onOpenComments,
+                    )
+                }
+            }
+            FeatureTip("player_queue") {
+                AppleMusicDockButton(
+                    icon = SimpIcons.QueueMusic,
+                    active = viewState == AppleMusicView.QUEUE,
+                    activeColor = activeColor,
+                    activeContentColor = activeContentColor,
+                    onClick = {
+                        onSelectView(if (viewState == AppleMusicView.QUEUE) AppleMusicView.MAIN else AppleMusicView.QUEUE)
+                    },
                 )
             }
-            AppleMusicDockButton(
-                icon = SimpIcons.QueueMusic,
-                active = viewState == AppleMusicView.QUEUE,
-                activeColor = activeColor,
-                activeContentColor = activeContentColor,
-                onClick = {
-                    onSelectView(if (viewState == AppleMusicView.QUEUE) AppleMusicView.MAIN else AppleMusicView.QUEUE)
-                },
-            )
         }
     }
 }

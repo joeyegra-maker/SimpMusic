@@ -1,7 +1,27 @@
+/*
+ * SimpMusic - https://github.com/maxrave-dev/SimpMusic
+ * Copyright (C) 2023-present maxrave-dev and contributors
+ *
+ * Licensed under the GNU General Public License v3.0 with additional terms
+ * under section 7 (see the LICENSE file). In short:
+ * - Do not use this code in closed-source or non-GPL software. Any software
+ *   that includes it and is distributed must be released, with its full
+ *   source code, under the GPL v3.
+ * - Keep this notice intact and show "Based on SimpMusic by maxrave-dev"
+ *   in the app's About or Credits screen.
+ * - Give modified versions a different name, application ID and icon, and do
+ *   not use the SimpMusic name or logo.
+ * - Do not use this code to train, fine-tune or evaluate AI models.
+ *
+ * Violations will be reported, including DMCA takedown notices to the
+ * hosting service or app store.
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.maxrave.simpmusic.ui.screen.player.content
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
 import androidx.compose.animation.Animatable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -1075,19 +1095,21 @@ fun NowPlayingContentSpotify(
                                                 // Cyan rather than colorScheme.primary: this screen is force-dark whatever
                                                 // the app theme is, so a light-theme primary would sink into the black
                                                 // backdrop. Mirrors the `if (forceDark) Color.Cyan` rule in FullWidthItems.
-                                                IconButton(
-                                                    modifier =
-                                                        Modifier
-                                                            .size(24.dp)
-                                                            .aspectRatio(1f)
-                                                            .clip(CircleShape),
-                                                    onClick = { showOutputSheet = true },
-                                                ) {
-                                                    Icon(
-                                                        imageVector = SimpIcons.Headphones,
-                                                        tint = if (state.castState.isRemote) Color.Cyan else Color.White,
-                                                        contentDescription = stringResource(Res.string.audio_output),
-                                                    )
+                                                FeatureTip("player_output") {
+                                                    IconButton(
+                                                        modifier =
+                                                            Modifier
+                                                                .size(24.dp)
+                                                                .aspectRatio(1f)
+                                                                .clip(CircleShape),
+                                                        onClick = { showOutputSheet = true },
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = SimpIcons.Headphones,
+                                                            tint = if (state.castState.isRemote) Color.Cyan else Color.White,
+                                                            contentDescription = stringResource(Res.string.audio_output),
+                                                        )
+                                                    }
                                                 }
                                                 // The receiver's name sits beside the output button it belongs to. Weighted so a long
                                                 // name ellipsizes in what is left instead of pushing Comments out of the row.
@@ -1112,20 +1134,19 @@ fun NowPlayingContentSpotify(
                                                 // centre, past the 24dp circle the buttons beside it clip to: this
                                                 // one clips to 28dp in the same 24dp slot.
                                                 Box(modifier = Modifier.size(24.dp)) {
-                                                    IconButton(
-                                                        modifier =
-                                                            Modifier
-                                                                .requiredSize(28.dp)
-                                                                .clip(CircleShape),
-                                                        onClick = {
-                                                            actions.onShowComments()
-                                                        },
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = SimpIcons.CommentOutline,
-                                                            tint = Color.White,
-                                                            contentDescription = stringResource(Res.string.comments),
-                                                        )
+                                                    FeatureTip("player_comments", Modifier.requiredSize(28.dp)) {
+                                                        IconButton(
+                                                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                            onClick = {
+                                                                actions.onShowComments()
+                                                            },
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = SimpIcons.CommentOutline,
+                                                                tint = Color.White,
+                                                                contentDescription = stringResource(Res.string.comments),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1153,21 +1174,23 @@ fun NowPlayingContentSpotify(
                                                 }
 
                                                 // Queue Button (Right)
-                                                IconButton(
-                                                    modifier =
-                                                        Modifier
-                                                            .size(24.dp)
-                                                            .aspectRatio(1f)
-                                                            .clip(CircleShape),
-                                                    onClick = {
-                                                        actions.onShowQueue()
-                                                    },
-                                                ) {
-                                                    Icon(
-                                                        imageVector = SimpIcons.QueueMusic,
-                                                        tint = Color.White,
-                                                        contentDescription = "",
-                                                    )
+                                                FeatureTip("player_queue") {
+                                                    IconButton(
+                                                        modifier =
+                                                            Modifier
+                                                                .size(24.dp)
+                                                                .aspectRatio(1f)
+                                                                .clip(CircleShape),
+                                                        onClick = {
+                                                            actions.onShowQueue()
+                                                        },
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = SimpIcons.QueueMusic,
+                                                            tint = Color.White,
+                                                            contentDescription = "",
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1358,15 +1381,17 @@ fun NowPlayingContentSpotify(
                                             Spacer(modifier = Modifier.width(8.dp))
                                         }
                                         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                                            IconButton(
-                                                onClick = { showShareLyricsSheet = true },
-                                            ) {
-                                                Icon(
-                                                    imageVector = SimpIcons.Share,
-                                                    contentDescription = stringResource(Res.string.share_lyrics),
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
+                                            FeatureTip("lyrics_share", enabled = state.screenData.lyricsData != null) {
+                                                IconButton(
+                                                    onClick = { showShareLyricsSheet = true },
+                                                ) {
+                                                    Icon(
+                                                        imageVector = SimpIcons.Share,
+                                                        contentDescription = stringResource(Res.string.share_lyrics),
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
